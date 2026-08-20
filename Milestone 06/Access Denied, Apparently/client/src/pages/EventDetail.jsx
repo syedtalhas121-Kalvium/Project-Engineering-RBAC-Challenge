@@ -56,7 +56,7 @@ const EventDetail = () => {
     );
     if (!event) return null;
 
-    const hasRSVPed = event.rsvps?.includes(user?.id);
+    const hasRSVPed = event.isRSVPed ?? event.rsvps?.includes(user?.id);
 
     return (
         <div className="min-h-screen bg-slate-50 pb-24">
@@ -115,23 +115,35 @@ const EventDetail = () => {
                                     </div>
                                 </div>
 
-                                {/* RSVP Action Footer */}
-                                <div className="pt-10 flex flex-col md:flex-row gap-4 items-center border-t border-slate-100">
-                                    {/* Broken Flow 5: Buttons shown regardless of permissions in starter */}
-                                    <button 
-                                        onClick={handleRSVP} 
-                                        className="btn-primary w-full md:flex-1 py-4 text-lg font-bold shadow-xl shadow-blue-200"
-                                    >
-                                        <CheckCircle size={24} /> RSVP for Event
-                                    </button>
-                                    
-                                    <button 
-                                        onClick={handleDelete} 
-                                        className="btn-danger w-full md:w-auto h-14 md:px-6 shadow-xl shadow-red-200"
-                                    >
-                                        <Trash2 size={24} />
-                                    </button>
-                                </div>
+                                {/* Permission-aware action footer. The API remains the authoritative gate. */}
+                                {(event.isInvited || event.isCreator) && (
+                                    <div className="pt-10 flex flex-col md:flex-row gap-4 items-center border-t border-slate-100">
+                                        {event.isInvited && !hasRSVPed && (
+                                            <button
+                                                onClick={handleRSVP}
+                                                className="btn-primary w-full md:flex-1 py-4 text-lg font-bold shadow-xl shadow-blue-200"
+                                            >
+                                                <CheckCircle size={24} /> RSVP for Event
+                                            </button>
+                                        )}
+
+                                        {event.isInvited && hasRSVPed && (
+                                            <div className="w-full md:flex-1 py-4 text-center text-sm font-bold text-green-700 bg-green-50 rounded-xl">
+                                                RSVP confirmed
+                                            </div>
+                                        )}
+
+                                        {event.isCreator && (
+                                            <button
+                                                onClick={handleDelete}
+                                                className="btn-danger w-full md:w-auto h-14 md:px-6 shadow-xl shadow-red-200"
+                                                aria-label="Delete event"
+                                            >
+                                                <Trash2 size={24} />
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             <div className="md:col-span-4 bg-slate-50 border border-slate-100 rounded-2xl p-6">
@@ -157,7 +169,7 @@ const EventDetail = () => {
                 </div>
                 
                 <p className="mt-8 text-center text-slate-400 text-xs font-bold leading-none tracking-widest">
-                    EVENT_MANAGER_SYSTEM_V.1.0_UNCHECKED_ACCESS_ENABLED (STARTER_NODE)
+                    EVENT_MANAGER_SYSTEM_V.1.0_ACCESS_CONTROL_ENABLED
                 </p>
             </main>
         </div>
