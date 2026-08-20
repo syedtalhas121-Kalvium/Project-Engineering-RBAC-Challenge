@@ -1,72 +1,86 @@
 import Expense from '../models/Expense.js';
 
-// @desc    Get all expenses
-// @route   GET /api/expenses
-// @access  Protected (Should be manager/admin-only)
 export const getAllExpenses = async (req, res) => {
   const expenses = await Expense.find({}).populate('submittedBy', 'name email');
-  res.json(expenses);
+  return res.json(expenses);
 };
 
-// @desc    Get current user's expenses
-// @route   GET /api/expenses/mine
-// @access  Protected
 export const getMyExpenses = async (req, res) => {
   const expenses = await Expense.find({ submittedBy: req.user._id });
-  res.json(expenses);
+  return res.json(expenses);
 };
 
-// @desc    Create new expense
-// @route   POST /api/expenses
-// @access  Protected
 export const createExpense = async (req, res) => {
   const { title, amount, category } = req.body;
   const expense = await Expense.create({
     title,
     amount,
     category,
-    submittedBy: req.user._id
+    submittedBy: req.user._id,
   });
-  res.status(201).json(expense);
+  return res.status(201).json(expense);
 };
 
-// @desc    Update an expense
-// @route   PUT /api/expenses/:id
-// @access  Protected (Gap 4 — No ownership check)
 export const updateExpense = async (req, res) => {
-  // ❌ Any user can update any expense — no check: expense.submittedBy === req.user.userId
-  const expense = await Expense.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  res.json(expense);
+  const expense = await Expense.findById(req.params.id);
+
+  if (!expense) {
+    return res.status(404).json({ message: 'Expense not found' });
+  }
+
+  const isOwner = expense.submittedBy.toString() === req.user._id.toString();
+  const isAdmin = req.user.role === 'admin';
+
+  if (!isOwner && !isAdmin) {
+    return res.status(403).json({
+      message: 'You can only modify your own expenses.',
+    });
+  }
+
+  const { title, amount, category } = req.body;
+  if (title !== undefined) expense.title = title;
+  if (amount !== undefined) expense.amount = amount;
+  if (category !== undefined) expense.category = category;
+
+  await expense.save();
+  return res.json(expense);
 };
 
-// @desc    Approve an expense
-// @route   PUT /api/expenses/:id/approve
-// @access  Protected (Should be manager/admin-only)
 export const approveExpense = async (req, res) => {
   const expense = await Expense.findByIdAndUpdate(
-    req.params.id, 
-    { status: 'approved' }, 
-    { new: true }
+    req.params.id,
+    { status: 'approved' },
+    { new: true, runValidators: true }
   );
-  res.json(expense);
+
+  if (!expense) {
+    return res.status(404).json({ message: 'Expense not found' });
+  }
+
+  return res.json(expense);
 };
 
-// @desc    Reject an expense
-// @route   PUT /api/expenses/:id/reject
-// @access  Protected (Should be manager/admin-only)
 export const rejectExpense = async (req, res) => {
   const expense = await Expense.findByIdAndUpdate(
-    req.params.id, 
-    { status: 'rejected' }, 
-    { new: true }
+    req.params.id,
+    { status: 'rejected' },
+    { new: true, runValidators: true }
   );
-  res.json(expense);
+
+  if (!expense) {
+    return res.status(404).json({ message: 'Expense not found' });
+  }
+
+  return res.json(expense);
 };
 
-// @desc    Delete an expense
-// @route   DELETE /api/expenses/:id
-// @access  Protected (Should be admin-only)
 export const deleteExpense = async (req, res) => {
   const expense = await Expense.findByIdAndDelete(req.params.id);
-  res.json({ message: 'Expense removed' });
+
+  if (!expense) {
+    return res.status(404).json({ message: 'Expense not found' });
+  }
+
+  return res.json({ message: 'Expense removed' });
 };
+
