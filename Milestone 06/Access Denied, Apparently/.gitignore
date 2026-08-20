@@ -1,0 +1,7 @@
+server/node_modules/
+client/node_modules/
+client/dist/
+*.log
+.env
+__pycache__/
+*.pyc

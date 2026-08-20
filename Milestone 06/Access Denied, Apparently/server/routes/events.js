@@ -4,13 +4,28 @@ import { authMiddleware } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// Middleware to protect all routes
 router.use(authMiddleware);
 
-// Broken Flow 3: Returns all events, including those the user is not invited to
+const isCreator = (event, user) => event.creatorId === user.id;
+const isInvited = (event, user) => event.invitedEmails.some(
+    email => email.toLowerCase() === user.email.toLowerCase()
+);
+const canView = (event, user) => isCreator(event, user) || isInvited(event, user);
+
+const serializeEvent = (event, user) => ({
+    ...event,
+    isCreator: isCreator(event, user),
+    isInvited: isInvited(event, user),
+    isRSVPed: event.rsvps.includes(user.id)
+});
+
+// Return only events the authenticated user owns or was invited to.
 router.get('/', (req, res) => {
-    // FIX in solution: filter events where req.user.id is creator or req.user.email is in invitedEmails
-    res.json(events);
+    const visibleEvents = events
+        .filter(event => canView(event, req.user))
+        .map(event => serializeEvent(event, req.user));
+
+    res.json(visibleEvents);
 });
 
 router.post('/', (req, res) => {
@@ -24,41 +39,48 @@ router.post('/', (req, res) => {
         invitedEmails: invitedEmails || [],
         rsvps: []
     };
+
     events.push(newEvent);
     console.log(`Invitations sent for event "${title}" to: ${newEvent.invitedEmails.join(', ')}`);
-    res.status(201).json(newEvent);
+    res.status(201).json(serializeEvent(newEvent, req.user));
 });
 
-// Broken Flow 1: Any user can view any event
+// Only the creator or an explicitly invited user may view event details.
 router.get('/:id', (req, res) => {
     const event = events.find(e => e.id === req.params.id);
     if (!event) return res.status(404).json({ message: 'Event not found' });
-    
-    // In starter, we don't check permissions
-    // We add flags for the frontend (BROKEN Flow 5: these flags might be missing or incorrect in starter if we're not careful, but let's provide them so the UI can be broken by UI logic)
-    res.json({
-        ...event,
-        isCreator: event.creatorId === req.user.id,
-        isInvited: event.invitedEmails.includes(req.user.email)
-    });
+    if (!canView(event, req.user)) {
+        return res.status(403).json({ message: 'You are not allowed to view this event' });
+    }
+
+    res.json(serializeEvent(event, req.user));
 });
 
-// Broken Flow 2: Any user can RSVP
+// RSVP requires an invitation and may only be recorded once per user.
 router.post('/:id/rsvp', (req, res) => {
     const event = events.find(e => e.id === req.params.id);
     if (!event) return res.status(404).json({ message: 'Event not found' });
+    if (!isInvited(event, req.user)) {
+        return res.status(403).json({ message: 'Only invited users can RSVP to this event' });
+    }
+    if (event.rsvps.includes(req.user.id)) {
+        return res.status(400).json({ message: 'You have already RSVPed to this event' });
+    }
 
-    // NO check for invitation or duplicate RSVP in starter
     event.rsvps.push(req.user.id);
-    res.json({ message: 'RSVP successful', event });
+    res.json({ message: 'RSVP successful', event: serializeEvent(event, req.user) });
 });
 
-// Broken Flow 4: Any user can delete any event
+// Only the event creator may delete the event.
 router.delete('/:id', (req, res) => {
     const index = events.findIndex(e => e.id === req.params.id);
     if (index === -1) return res.status(404).json({ message: 'Event not found' });
 
-    // In starter, no check for ownership
+    const event = events[index];
+    if (!isCreator(event, req.user)) {
+        return res.status(403).json({ message: 'Only the event creator can delete this event' });
+    }
+
     events.splice(index, 1);
     res.json({ message: 'Event deleted' });
 });
